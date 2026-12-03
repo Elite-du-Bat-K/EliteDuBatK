@@ -21,6 +21,7 @@ public class ReadyEventListener extends AbstractEventListener {
 		getBot().getCommandManager().registerCommands(event.getJDA());
 		// Après JDA : les rappels reçus sont envoyés en message privé tout de suite.
 		getBot().getReminderStream().start();
+		getBot().getDirectoryService().refreshContactChannel();
 
 		Runnable updateActivity = () -> {
 			this.logger.info("Updating activity...");

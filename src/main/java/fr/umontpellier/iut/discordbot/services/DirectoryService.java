@@ -21,6 +21,7 @@ public class DirectoryService {
 	private final Bot bot;
 	private final DirectoryRepository directoryRepository;
 	private final DirectoryPendingChangeRepository pendingRepository;
+	private final DirectoryChannelPublisher channelPublisher;
 
 	public record PageResult(List<DirectoryEntry> entries, int page, int totalPages, int totalEntries) {
 	}
@@ -32,6 +33,11 @@ public class DirectoryService {
 		this.bot = bot;
 		this.directoryRepository = bot.getRepositories().getRepository(DirectoryRepository.class);
 		this.pendingRepository = bot.getRepositories().getRepository(DirectoryPendingChangeRepository.class);
+		this.channelPublisher = new DirectoryChannelPublisher(bot, this.directoryRepository);
+	}
+
+	public void refreshContactChannel() {
+		this.channelPublisher.refresh();
 	}
 
 	public List<DirectoryEntry> search(String query) {
@@ -219,6 +225,7 @@ public class DirectoryService {
 		try {
 			this.directoryRepository.insert(entry);
 			result = new MutationResult(true, false, 0L, "Entrée ajoutée avec succès à l'annuaire.");
+			this.channelPublisher.refresh();
 		} catch (Exception e) {
 			this.logger.error("Failed to insert directory entry", e);
 		}
@@ -237,6 +244,7 @@ public class DirectoryService {
 		try {
 			this.directoryRepository.update(entry);
 			result = new MutationResult(true, false, entry.getId(), "Entrée modifiée avec succès.");
+			this.channelPublisher.refresh();
 		} catch (Exception e) {
 			this.logger.error("Failed to update directory entry {}", entry.getId(), e);
 		}
@@ -250,6 +258,7 @@ public class DirectoryService {
 		int deleted = this.directoryRepository.deleteByPrimaryKey(entryId);
 		if (deleted > 0) {
 			result = new MutationResult(true, false, entryId, "Entrée supprimée avec succès.");
+			this.channelPublisher.refresh();
 		}
 		return result;
 	}
