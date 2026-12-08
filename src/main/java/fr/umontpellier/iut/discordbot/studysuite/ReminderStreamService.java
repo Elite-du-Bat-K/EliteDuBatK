@@ -9,11 +9,12 @@ import net.dv8tion.jda.api.components.textdisplay.TextDisplay;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.requests.ErrorResponse;
+import net.dv8tion.jda.api.utils.messages.MessageEditBuilder;
+import net.dv8tion.jda.api.utils.messages.MessageEditData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -108,16 +109,34 @@ public class ReminderStreamService {
         }
     }
 
+    /**
+     * Envoie le rappel en texte simple, puis le transforme en carte. Discord construit la notification à partir du
+     * texte du message, et un message Components V2 n'en a pas : envoyé directement en carte, le rappel donnerait une
+     * notification vide.
+     */
     private void deliver(ReminderMessage message) {
+        String text = ReminderFormatter.dm(message);
         bot.getJda().retrieveUserById(message.discordUserId())
                 .flatMap(User::openPrivateChannel)
-                .flatMap(channel -> channel
-                        .sendMessageComponents(List.of(Container.of(TextDisplay.of(ReminderFormatter.dm(message)))))
-                        .useComponentsV2())
+                .flatMap(channel -> channel.sendMessage(text))
                 .queue(
-                        sent -> report(message, true, null),
+                        sent -> {
+                            // Le rappel est arrivé : si la carte échoue, le texte simple reste lisible.
+                            report(message, true, null);
+                            sent.editMessage(asCard(text)).queue(null, error -> logger.warn(
+                                    "Could not turn a reminder into a card: {}", error.getMessage()));
+                        },
                         error -> report(message, false, failureReason(error))
                 );
+    }
+
+    /** L'édition qui passe le rappel en carte : Discord l'accepte si le texte du message est vidé dans la même édition. */
+    static MessageEditData asCard(String text) {
+        return new MessageEditBuilder()
+                .setContent("")
+                .useComponentsV2()
+                .setComponents(Container.of(TextDisplay.of(text)))
+                .build();
     }
 
     private void report(ReminderMessage message, boolean ok, String error) {
